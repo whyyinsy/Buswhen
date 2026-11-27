@@ -2,6 +2,30 @@ import { BusStop } from '../types/bus';
 
 export const SG_BUS_STOPS: BusStop[] = [
   {
+    BusStopCode: '04121',
+    RoadName: 'New Bridge Rd',
+    Description: 'Opp Clarke Quay Stn',
+    Area: 'Central & Orchard',
+    Latitude: 1.2896,
+    Longitude: 103.8466,
+    Services: [
+      { ServiceNo: '2', Operator: 'GAS', DestinationName: 'New Bridge Rd Ter', TypicalHeadwayMins: 9 },
+      { ServiceNo: '12', Operator: 'GAS', DestinationName: 'New Bridge Rd Ter', TypicalHeadwayMins: 8 },
+      { ServiceNo: '33', Operator: 'SBST', DestinationName: 'Kent Ridge Ter', TypicalHeadwayMins: 10 },
+      { ServiceNo: '51', Operator: 'SBST', DestinationName: 'Jurong East Int', TypicalHeadwayMins: 8 },
+      { ServiceNo: '54', Operator: 'SBST', DestinationName: 'Bishan Int', TypicalHeadwayMins: 9 },
+      { ServiceNo: '63', Operator: 'SBST', DestinationName: 'Eunos Int (Loop)', TypicalHeadwayMins: 10 },
+      { ServiceNo: '80', Operator: 'SBST', DestinationName: 'HarbourFront Int', TypicalHeadwayMins: 9 },
+      { ServiceNo: '124', Operator: 'SBST', DestinationName: 'Saint Michael’s Ter', TypicalHeadwayMins: 11 },
+      { ServiceNo: '145', Operator: 'SBST', DestinationName: 'Toa Payoh Int', TypicalHeadwayMins: 10 },
+      { ServiceNo: '147', Operator: 'SBST', DestinationName: 'Clementi Int', TypicalHeadwayMins: 7 },
+      { ServiceNo: '166', Operator: 'SBST', DestinationName: 'Clementi Int', TypicalHeadwayMins: 10 },
+      { ServiceNo: '174', Operator: 'SBST', DestinationName: 'Boon Lay Int', TypicalHeadwayMins: 9 },
+      { ServiceNo: '190', Operator: 'SMRT', DestinationName: 'Choa Chu Kang Int', TypicalHeadwayMins: 6 },
+      { ServiceNo: '197', Operator: 'SBST', DestinationName: 'Jurong East Int', TypicalHeadwayMins: 9 },
+    ],
+  },
+  {
     BusStopCode: '09048',
     RoadName: 'Orchard Rd',
     Description: 'Orchard Stn / Tang Plaza',

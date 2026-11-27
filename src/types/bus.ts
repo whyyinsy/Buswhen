@@ -57,7 +57,18 @@ export interface BusArrivalResponse {
   StopInfo: BusStop | null;
   Services: ServiceArrival[];
   FetchedAt: string;
+  DataSource: 'live' | 'simulated';
+  ApiNotice?: string;
   IsDemoFallback?: boolean;
+}
+
+export interface HealthStatus {
+  ok: boolean;
+  service: string;
+  endpoint: string;
+  ltaConfigured: boolean;
+  refreshIntervalSeconds: number;
+  timestamp: string;
 }
 
 export interface FavouriteStop {

@@ -1,5 +1,7 @@
-import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { CheckCircle2, RefreshCw, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { fetchApiHealth } from '../services/busApi';
+import { HealthStatus } from '../types/bus';
 
 interface ApiSchemaModalProps {
   isOpen: boolean;
@@ -7,8 +9,23 @@ interface ApiSchemaModalProps {
 }
 
 export function ApiSchemaModal({ isOpen, onClose }: ApiSchemaModalProps) {
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const runHealthCheck = async () => {
+    setChecking(true);
+    try {
+      const result = await fetchApiHealth();
+      setHealth(result);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
+    void runHealthCheck();
+
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -32,7 +49,7 @@ export function ApiSchemaModal({ isOpen, onClose }: ApiSchemaModalProps) {
       >
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <h2 id="api-modal-title" className="font-display text-lg font-bold text-slate-900">
-            LTA DataMall API Integration Ready
+            LTA DataMall v3 Serverless Connection
           </h2>
           <button
             type="button"
@@ -45,56 +62,84 @@ export function ApiSchemaModal({ isOpen, onClose }: ApiSchemaModalProps) {
         </div>
 
         <div className="p-6 space-y-4 text-sm text-slate-600 leading-relaxed max-h-[75vh] overflow-y-auto">
+          {/* Live Health Check Row */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                Serverless Endpoint Status (<code className="font-mono">/api/health</code>)
+              </div>
+              <div className="mt-1 text-xs text-slate-600 flex items-center gap-1.5">
+                {checking ? (
+                  <span>Checking serverless endpoint...</span>
+                ) : health?.ok ? (
+                  <>
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 ${
+                        health.ltaConfigured ? 'text-[#15803D]' : 'text-[#B45309]'
+                      }`}
+                    />
+                    <span>
+                      {health.ltaConfigured
+                        ? 'Connected — LTA_ACCOUNT_KEY detected on server'
+                        : 'Endpoint reachable — awaiting LTA_ACCOUNT_KEY in Secrets / .env'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#B91C1C]">
+                    Unable to reach /api/health
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void runHealthCheck()}
+              disabled={checking}
+              className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+              <span>Re-check</span>
+            </button>
+          </div>
+
           <p>
-            This frontend uses TypeScript models matching Singapore’s{' '}
-            <strong className="font-semibold text-slate-900">
-              LTA DataMall Bus Arrival v2
-            </strong>{' '}
-            and{' '}
-            <strong className="font-semibold text-slate-900">
-              Bus Stops
-            </strong>{' '}
-            payloads. Currently, arrivals are simulated locally in{' '}
+            The serverless endpoints in{' '}
             <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
-              src/services/busApi.ts
-            </code>
-            .
+              /api/health.ts
+            </code>{' '}
+            and{' '}
+            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+              /api/busarrivals.ts
+            </code>{' '}
+            forward validated requests to LTA DataMall v3 using your server-side{' '}
+            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+              LTA_ACCOUNT_KEY
+            </code>{' '}
+            environment variable.
           </p>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
             <div className="text-xs font-semibold text-slate-900">
-              1. Expected Backend Proxy Endpoint
+              Endpoints & Required Secret
             </div>
-            <p className="text-xs text-slate-600">
-              Because LTA DataMall requires an <code className="font-mono">AccountKey</code> header (and does not allow browser CORS directly), proxy requests through your backend route:
-            </p>
             <pre className="p-3 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto">
-{`GET /api/lta/bus-arrival?BusStopCode=09048
-// Proxies to:
-// https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival?BusStopCode=09048
-// Header: AccountKey: process.env.LTA_ACCOUNT_KEY`}
+{`GET /api/health
+GET /api/busarrivals?BusStopCode=04121
+GET /api/busarrivals?BusStopCode=04121&ServiceNo=7
+
+# Server-side environment variable (do not expose in client):
+LTA_ACCOUNT_KEY=your_datamall_account_key`}
             </pre>
           </div>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
             <div className="text-xs font-semibold text-slate-900">
-              2. Field Mapping Already Wired in UI
+              Refresh Cadence
             </div>
-            <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
-              <li>
-                <code className="font-mono text-slate-800">NextBus / NextBus2 / NextBus3</code>{' '}
-                → ISO timestamps formatted live with 1-second tick countdowns
-              </li>
-              <li>
-                <code className="font-mono text-slate-800">Load</code> (<code className="font-mono">SEA</code>, <code className="font-mono">SDA</code>, <code className="font-mono">LSD</code>) → Accessible crowd labels + icons
-              </li>
-              <li>
-                <code className="font-mono text-slate-800">Type</code> (<code className="font-mono">SD</code>, <code className="font-mono">DD</code>, <code className="font-mono">BD</code>) & <code className="font-mono text-slate-800">Feature</code> (<code className="font-mono">WAB</code>) → Vehicle deck & wheelchair indicators
-              </li>
-              <li>
-                <code className="font-mono text-slate-800">Operator</code> (<code className="font-mono">SBST</code>, <code className="font-mono">SMRT</code>, <code className="font-mono">TTS</code>, <code className="font-mono">GAS</code>) → Displayed per service
-              </li>
-            </ul>
+            <p className="text-xs text-slate-600">
+              LTA DataMall v3 updates bus positions and arrival timings every 20 seconds. SG BusNow automatically refreshes the active stop every 20 seconds and counts down live every second.
+            </p>
           </div>
         </div>
 

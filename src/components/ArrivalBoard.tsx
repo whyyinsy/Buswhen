@@ -283,10 +283,22 @@ export function ArrivalBoard({
               <span>{stopRoad}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{data.Services.length} services</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={
+                  data.DataSource === 'live'
+                    ? 'text-[#15803D]'
+                    : 'text-slate-500'
+                }
+              >
+                {data.DataSource === 'live'
+                  ? 'Live LTA DataMall v3'
+                  : 'Simulated preview'}
+              </span>
               {data.IsDemoFallback && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-[#B45309]">Simulated preview</span>
+                  <span className="text-[#B45309]">Unlisted stop</span>
                 </>
               )}
             </div>

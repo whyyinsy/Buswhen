@@ -5,18 +5,35 @@ import {
   BusOperator,
   BusStop,
   BusType,
+  HealthStatus,
   NextBusInfo,
   ServiceArrival,
 } from '../types/bus';
 
-/**
- * Deterministic-yet-dynamic arrival generator for frontend development.
- *
- * API INTEGRATION GUIDE (LTA DataMall):
- * Replace `fetchBusArrivals` internals with a call to your backend proxy:
- *   const res = await fetch(`/api/lta/bus-arrival?BusStopCode=${encodeURIComponent(busStopCode)}`);
- *   return await res.json();
- */
+interface LtaNextBusRaw {
+  OriginCode?: string;
+  DestinationCode?: string;
+  EstimatedArrival?: string;
+  Latitude?: string;
+  Longitude?: string;
+  VisitNumber?: string;
+  Load?: string;
+  Feature?: string;
+  Type?: string;
+}
+
+interface LtaServiceRaw {
+  ServiceNo: string;
+  Operator?: string;
+  NextBus?: LtaNextBusRaw;
+  NextBus2?: LtaNextBusRaw;
+  NextBus3?: LtaNextBusRaw;
+}
+
+interface LtaBusArrivalRaw {
+  BusStopCode: string;
+  Services?: LtaServiceRaw[];
+}
 
 function seededRandom(seed: number): () => number {
   let state = seed % 2147483647;
@@ -36,6 +53,68 @@ function hashString(input: string): number {
   return Math.abs(hash) + 17;
 }
 
+function normalizeOperator(op?: string): BusOperator {
+  if (op === 'SBST' || op === 'SMRT' || op === 'TTS' || op === 'GAS') {
+    return op;
+  }
+  return 'SBST';
+}
+
+function normalizeLoad(load?: string): BusLoad {
+  if (load === 'SEA' || load === 'SDA' || load === 'LSD') {
+    return load;
+  }
+  return 'SEA';
+}
+
+function normalizeType(type?: string): BusType {
+  if (type === 'SD' || type === 'DD' || type === 'BD') {
+    return type;
+  }
+  return 'SD';
+}
+
+function normalizeNextBus(raw?: LtaNextBusRaw): NextBusInfo | null {
+  if (!raw || !raw.EstimatedArrival) {
+    return null;
+  }
+
+  return {
+    OriginCode: raw.OriginCode ?? '',
+    DestinationCode: raw.DestinationCode ?? '',
+    EstimatedArrival: raw.EstimatedArrival,
+    Latitude: raw.Latitude ?? '',
+    Longitude: raw.Longitude ?? '',
+    VisitNumber: raw.VisitNumber ?? '1',
+    Load: normalizeLoad(raw.Load),
+    Feature: raw.Feature === 'WAB' ? 'WAB' : '',
+    Type: normalizeType(raw.Type),
+  };
+}
+
+function resolveDestinationName(
+  stopInfo: BusStop | null,
+  serviceNo: string,
+  destinationCode?: string
+): string {
+  const fromStop = stopInfo?.Services.find((s) => s.ServiceNo === serviceNo);
+  if (fromStop) return fromStop.DestinationName;
+
+  if (destinationCode) {
+    const destStop = SG_BUS_STOPS.find((s) => s.BusStopCode === destinationCode);
+    if (destStop) return destStop.Description;
+
+    for (const stop of SG_BUS_STOPS) {
+      const match = stop.Services.find((s) => s.ServiceNo === serviceNo);
+      if (match) return match.DestinationName;
+    }
+
+    return `Terminus ${destinationCode}`;
+  }
+
+  return 'Terminus';
+}
+
 function buildNextBus(
   stopCode: string,
   offsetMinutes: number,
@@ -45,17 +124,18 @@ function buildNextBus(
 ): NextBusInfo {
   const arrivalMs = nowMs + offsetMinutes * 60_000 + Math.floor(rand() * 35_000);
   const loadRoll = rand();
-  const load: BusLoad = offsetMinutes <= 1
-    ? loadRoll < 0.45
-      ? 'SDA'
-      : loadRoll < 0.78
+  const load: BusLoad =
+    offsetMinutes <= 1
+      ? loadRoll < 0.45
+        ? 'SDA'
+        : loadRoll < 0.78
+        ? 'SEA'
+        : 'LSD'
+      : loadRoll < 0.68
       ? 'SEA'
-      : 'LSD'
-    : loadRoll < 0.68
-    ? 'SEA'
-    : loadRoll < 0.92
-    ? 'SDA'
-    : 'LSD';
+      : loadRoll < 0.92
+      ? 'SDA'
+      : 'LSD';
 
   const typeRoll = rand();
   const type: BusType = typeRoll < 0.56 ? 'DD' : typeRoll < 0.9 ? 'SD' : 'BD';
@@ -78,7 +158,6 @@ function generateServicesForStop(
   stopInfo: BusStop | null,
   nowMs: number
 ): ServiceArrival[] {
-  // Time bucket rotates smoothly every 60 seconds so arrivals naturally progress
   const timeBucket = Math.floor(nowMs / 60_000);
   const servicesList = stopInfo
     ? stopInfo.Services
@@ -95,7 +174,6 @@ function generateServicesForStop(
     const rand = seededRandom(seed);
 
     const headway = svc.TypicalHeadwayMins;
-    // First bus between 0 and headway minutes
     const baseFirst = Math.floor(rand() * (headway + 2));
     const firstMin = baseFirst === 0 && rand() > 0.45 ? 0 : Math.max(0, baseFirst);
     const secondMin = firstMin + Math.max(4, headway + Math.floor(rand() * 4) - 1);
@@ -137,34 +215,125 @@ export function searchBusStops(query: string): BusStop[] {
   ).slice(0, 8);
 }
 
+export async function fetchApiHealth(): Promise<HealthStatus | null> {
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as HealthStatus;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBusArrivals(
   busStopCode: string,
-  options?: { allowUnlistedDemo?: boolean }
+  options?: { allowUnlistedDemo?: boolean; serviceNo?: string }
 ): Promise<BusArrivalResponse> {
   const cleanCode = busStopCode.trim();
-  // Simulate realistic lightweight API latency
-  await new Promise((resolve) => setTimeout(resolve, 160));
-
   const stopInfo = getBusStopByCode(cleanCode) ?? null;
-  const nowMs = Date.now();
 
-  if (!stopInfo && !options?.allowUnlistedDemo) {
+  try {
+    const endpoint = new URL('/api/busarrivals', window.location.origin);
+    endpoint.searchParams.set('BusStopCode', cleanCode);
+    if (options?.serviceNo) {
+      endpoint.searchParams.set('ServiceNo', options.serviceNo.trim());
+    }
+
+    const res = await fetch(endpoint.toString(), {
+      method: 'GET',
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      const raw = (await res.json()) as LtaBusArrivalRaw;
+      const nowMs = Date.now();
+      const normalizedServices: ServiceArrival[] = (raw.Services ?? [])
+        .map((svc) => {
+          const next1 = normalizeNextBus(svc.NextBus);
+          if (!next1) return null;
+          return {
+            ServiceNo: svc.ServiceNo,
+            Operator: normalizeOperator(svc.Operator),
+            DestinationName: resolveDestinationName(
+              stopInfo,
+              svc.ServiceNo,
+              next1.DestinationCode
+            ),
+            NextBus: next1,
+            NextBus2: normalizeNextBus(svc.NextBus2),
+            NextBus3: normalizeNextBus(svc.NextBus3),
+          };
+        })
+        .filter((item): item is ServiceArrival => item !== null);
+
+      return {
+        BusStopCode: raw.BusStopCode || cleanCode,
+        StopInfo: stopInfo,
+        Services: normalizedServices,
+        FetchedAt: new Date(nowMs).toISOString(),
+        DataSource: 'live',
+        IsDemoFallback: false,
+      };
+    }
+
+    // Parse backend error code (e.g. MISSING_ACCOUNT_KEY -> simulated preview)
+    const errBody = (await res.json().catch(() => null)) as {
+      error?: string;
+      code?: string;
+    } | null;
+
+    const nowMs = Date.now();
+    const isMissingKey = errBody?.code === 'MISSING_ACCOUNT_KEY';
+
+    if (!stopInfo && !options?.allowUnlistedDemo) {
+      return {
+        BusStopCode: cleanCode,
+        StopInfo: null,
+        Services: [],
+        FetchedAt: new Date(nowMs).toISOString(),
+        DataSource: 'simulated',
+        ApiNotice: isMissingKey
+          ? 'LTA_ACCOUNT_KEY not set — showing simulated preview mode.'
+          : errBody?.error ?? 'Unable to fetch live LTA arrivals.',
+        IsDemoFallback: false,
+      };
+    }
+
     return {
       BusStopCode: cleanCode,
-      StopInfo: null,
-      Services: [],
+      StopInfo: stopInfo,
+      Services: generateServicesForStop(cleanCode, stopInfo, nowMs),
       FetchedAt: new Date(nowMs).toISOString(),
-      IsDemoFallback: false,
+      DataSource: 'simulated',
+      ApiNotice: isMissingKey
+        ? 'LTA_ACCOUNT_KEY not set — showing simulated preview timings.'
+        : errBody?.error ?? 'Showing simulated fallback timings.',
+      IsDemoFallback: !stopInfo,
+    };
+  } catch {
+    const nowMs = Date.now();
+    if (!stopInfo && !options?.allowUnlistedDemo) {
+      return {
+        BusStopCode: cleanCode,
+        StopInfo: null,
+        Services: [],
+        FetchedAt: new Date(nowMs).toISOString(),
+        DataSource: 'simulated',
+        ApiNotice: 'Serverless API unreachable — preview mode active.',
+        IsDemoFallback: false,
+      };
+    }
+
+    return {
+      BusStopCode: cleanCode,
+      StopInfo: stopInfo,
+      Services: generateServicesForStop(cleanCode, stopInfo, nowMs),
+      FetchedAt: new Date(nowMs).toISOString(),
+      DataSource: 'simulated',
+      ApiNotice: 'Serverless API unreachable — showing simulated timings.',
+      IsDemoFallback: !stopInfo,
     };
   }
-
-  return {
-    BusStopCode: cleanCode,
-    StopInfo: stopInfo,
-    Services: generateServicesForStop(cleanCode, stopInfo, nowMs),
-    FetchedAt: new Date(nowMs).toISOString(),
-    IsDemoFallback: !stopInfo,
-  };
 }
 
 export interface FormattedEta {

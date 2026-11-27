@@ -9,7 +9,7 @@ import { useFavourites } from './hooks/useFavourites';
 import { fetchBusArrivals } from './services/busApi';
 import { BusArrivalResponse } from './types/bus';
 
-const REFRESH_INTERVAL_SEC = 15;
+const REFRESH_INTERVAL_SEC = 20;
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('arrivals');
